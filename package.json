@@ -5,15 +5,20 @@
   "type": "module",
   "license": "UNLICENSED",
   "description": "Merge-style auto-battler prototype for Devvit Web.",
-  "engines": { "node": ">=22" },
+  "engines": { "node": ">=22.12.0" },
   "scripts": {
     "dev": "tsx src/dev/server.ts",
     "test": "vitest run",
+    "verify": "npm run typecheck && npm test && npm run build && npm run size",
     "typecheck": "tsc && tsc -p tsconfig.client.json",
     "build": "vite build",
     "size": "node tools/size.mjs",
     "balance": "tsx tools/balance.ts",
     "test:browser": "tsx tools/browser-check.ts"
+  },
+  "overrides": {
+    "jsdom@24.1.0": { "parse5": "8.1.1" },
+    "external-editor@3.1.0": { "tmp": "0.2.7" }
   },
   "dependencies": {
     "@devvit/web": "^0.15.9",

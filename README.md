@@ -24,29 +24,37 @@ A merge-style auto-battler for Reddit posts, for communities that like quick str
 | Marksman | Bitty | Long range | Volley 2, Sting 2, Longshot 3 |
 | Caster | Helga | Charges by itself, strong abilities | Remedy 2, Hex 3, Blaze 3, Nova 5 |
 
-`npm run balance` plays tens of thousands of random fights and works out how strong each unit and trait really is, how team styles do against each other and how whole matches go. Add `-- --tune` to have it correct health and damage. Units of one price should be equally strong, and each extra credit buys about a fifth more. `npm test` fails if a unit drifts more than 12% from that. After changing `units.ts` or `battle.ts`, change `SAVE` in `game.ts`, because a match saved halfway is replayed with the new rules.
+`npm run balance` plays tens of thousands of random fights and works out how strong each unit and trait really is, how team styles do against each other and how whole matches go. Add `-- --tune` to have it correct health and damage. Units of one price should be equally strong, and each extra credit buys about a fifth more. `npm test` fails if a unit drifts more than 12% from that. If a rules change would alter how saved moves replay, bump `SAVE` in `src/client/save.ts`. For a compatible change, keep the current key and verify existing logs.
 
 ## Run it
 
 Double-click **PromptPunks Autochess** on the desktop, or run `tools/launch.sh`. Add `--phone` to let a phone on your network connect.
 
-    npm install
-    npm run dev            http://127.0.0.1:8791  (HOST=0.0.0.0 to open it from a phone)
-    npm test               rules, replay, fairness and server tests
-    npm run test:browser   plays it in Chromium
-    npm run build && npm run size
+Use Node 22.12+ and npm in a clean checkout. The merge checks used Node 22.14.
 
-Tap "Round 1" in the game to show frame rate, then again for 2,000 and 7,000 extra sprites. Use this on real phones.
+    npm ci
+    npm run dev            http://127.0.0.1:8791  (HOST=0.0.0.0 to open it from a phone)
+    npm test               quick rules, replay, playback, save, fairness and server checks
+    npm run verify         typecheck, tests, production build and compressed size limits
+    npm run test:browser   run after verify, using a local Chromium installation
+
+Set `CHROMIUM` to the Chrome or Chromium executable to override the default (`/usr/bin/chromium` on Linux, installed Chrome on Windows and macOS). For example, in PowerShell use `$env:CHROMIUM = 'C:\Program Files\Google\Chrome\Application\chrome.exe'`. `SHOTS` optionally points to a screenshot directory. Phone viewports and CPU throttling in this suite are desktop simulations.
+
+During development tap "Round 1" for frame rate, then again for 2,000 and 7,000 extra sprites. The experimental `?mode=focus` and `?mode=impact` variants and these diagnostics are development-only. Production uses Encore. Play a round and open **Last fight** to try one move on a separate copy. Your real round, score and save stay in place.
+
+Two npm overrides are scoped to the CLI's current dependency versions. They update [parse5](https://github.com/advisories/GHSA-wp8c-jm64-5g84) under jsdom 24.1.0 and [tmp](https://github.com/advisories/GHSA-ph9p-34f9-6g65) under external-editor 3.1.0. Recheck them when updating Devvit. Run `npm audit` and `npx --no-install devvit playtest --help` after a clean install.
 
 ## How it is built
 
 - `src/shared` is the game itself. It has no clock, no browser code and exact arithmetic, so a match is a seed plus a list of moves. The browser sends only that list and the server replays it to get the score.
 - `src/engine` is the reusable part: flat sprites, mesh-warped characters, a frame loop that adapts to slow devices, and synthesised sound.
+- `src/client/playback.ts` controls the introduction, combat clock, skip and result hold. Keep rules in `src/shared`. `recap.ts` observes each simulated tick, including skipped combat, and `results.ts` presents the summary and score.
+- `src/client/planning.ts` uses the same placement routine as real purchases and reconstructs an unscored fight. `save.ts` validates local replays. The optional local comparison harness lives outside the release.
 - `src/client/arena.ts` is the whole arena as a shader, with no picture behind it. It is drawn once into a texture that also stores how much each pixel glows, so each frame only needs one lookup plus moving light.
-- `src/client/actors.ts` moves the characters. The drawn poses are blended, and the mesh adds breathing, weight shifts, trailing coat and hair, and springy leans and squashes. The shadow is the same mesh laid flat.
+- `src/client/effects.ts` reuses buffers for rings, particles, damage and healing numbers. `src/client/actors.ts` moves the characters. The drawn poses are blended, and the mesh adds breathing, weight shifts, trailing coat and hair, and springy leans and squashes. The shadow is the same mesh laid flat.
 - `src/client/cast-*.webp` are the only game pictures: Helga, Bitty, Alice, Abby and Bratty, 20 poses each, about 170 KB per character. They load one at a time, the ones in play first. Edit or add sheets in `art/`, then run `python3 tools/sheet.py` (needs Pillow and numpy). A new character needs four 1536 x 1024 green-screen sheets in the same layout, a name in `CAST`, and a number in `LOOK` in `game.ts`.
 - `src/shared/commanders.ts` picks each day's commander and three rivals from all five characters. In any five days everyone leads once. The feed page lets a player pick someone else for the day; it only changes looks, and the pick stays in `localStorage`. `sheet.py` also writes `hero-*.webp` for the feed page, which downloads only today's.
-- `src/server` is the Devvit server. `src/dev` stands in for Reddit locally and is never built.
+- `src/server` replays submitted moves on Devvit. A [watched Redis transaction](https://developers.reddit.com/docs/capabilities/server/redis#transactions) protects each player's daily best during simultaneous submissions. The local server in `src/dev` uses a memory store that models conflicts and records expiry requests. Restart it to clear local scores.
 
 ## Devvit rules and how they are met
 
@@ -57,12 +65,12 @@ Tap "Round 1" in the game to show frame rate, then again for 2,000 and 7,000 ext
 | No outside requests from the page | Everything is bundled, and `http` is disabled |
 | Mute button, no sound when hidden | Sound starts after a tap and stops when hidden |
 | No third-party or Reddit IP | Original characters, names and sounds |
-| Limited data, deletions respected | Only user ID, name and daily best, deleted after three days |
+| Daily score storage | User ID, name and best score expire at UTC midnight three days after the score date. A per-player write marker expires after 30 seconds. |
 
 ## Before publishing
 
 - Playtest on a private subreddit with real iPhones and Android phones.
-- Devvit has no account-deletion trigger; scores and names expire after three days instead. Confirm that Reddit accepts this.
+- Verify concurrent finishes, retries, score expiry and sign-out against hosted Redis. Confirm deletion handling and retention requirements with Reddit before launch.
 - The daily challenge can be replayed for a better score, so repeat players have an advantage.
 - Tune balance with real players.
 - Three or four units share each character, told apart by outline colour and trait icons.
