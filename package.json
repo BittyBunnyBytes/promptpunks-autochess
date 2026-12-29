@@ -1,0 +1,33 @@
+{
+  "name": "burrow-brawl",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "UNLICENSED",
+  "description": "Merge-style auto-battler prototype for Devvit Web.",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "tsx src/dev/server.ts",
+    "test": "vitest run",
+    "typecheck": "tsc && tsc -p tsconfig.client.json",
+    "build": "vite build",
+    "size": "node tools/size.mjs",
+    "balance": "tsx tools/balance.ts",
+    "test:browser": "tsx tools/browser-check.ts"
+  },
+  "dependencies": {
+    "@devvit/web": "^0.15.9",
+    "@hono/node-server": "^2.2.0",
+    "hono": "^5.0.6"
+  },
+  "devDependencies": {
+    "@devvit/start": "^0.15.9",
+    "@types/node": "^26.6.12",
+    "devvit": "^0.15.9",
+    "playwright-core": "^1.66.1",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

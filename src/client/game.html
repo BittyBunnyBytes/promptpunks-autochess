@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <title>PromptPunks Autochess</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./game.css" />
+  </head>
+  <body>
+    <header>
+      <button id="round" type="button" aria-label="Round 1. Show performance figures">Round 1</button>
+      <ul id="lives" aria-label="Hearts left"></ul>
+      <button id="mute" type="button" aria-pressed="false"></button>
+    </header>
+    <div id="stage">
+      <canvas id="board" aria-label="Battle board. Drag fighters to arrange them."></canvas>
+      <div id="hud">
+        <h1><span>PromptPunks</span><small>Autochess</small></h1>
+        <div id="traits"></div>
+        <div id="goal" title="Rivals beaten"><b id="beaten"></b></div>
+        <div id="foe"><b id="foename"></b></div>
+        <div id="foebar"><b id="foehp"></b></div>
+        <div id="who"><b id="whoname"></b></div>
+        <div id="hpbar" aria-label="Your hearts"><b id="hp"></b></div>
+      </div>
+      <div id="banner" role="status"></div>
+      <pre id="perf" hidden></pre>
+    </div>
+    <footer>
+      <div id="info"></div>
+      <div id="shop"></div>
+      <div id="bar">
+        <span id="credits"></span>
+        <button id="reroll" type="button" aria-label="New cards for 1 credit">Reroll <b>-1</b></button>
+        <button id="ready" type="button">Fight</button>
+      </div>
+      <div id="sell">Drop here to sell</div>
+    </footer>
+    <dialog id="end"></dialog>
+    <script type="module" src="./game.ts"></script>
+  </body>
+</html>
