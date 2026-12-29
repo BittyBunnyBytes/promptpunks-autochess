@@ -24,7 +24,7 @@ const PICK = 'pp-leader';
 export function pickOf(day: number): number {
   try {
     const p = JSON.parse(localStorage.getItem(PICK) ?? 'null') as { day: number; who: number } | null;
-    return p && p.day === day && COMMANDERS[p.who] ? p.who : -1;
+    return p && p.day === day && Number.isInteger(p.who) && COMMANDERS[p.who] ? p.who : -1;
   } catch { return -1; }
 }
 export function savePick(day: number, who: number): void {

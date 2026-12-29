@@ -10,11 +10,12 @@ import bratty from './hero-bratty.webp';
 
 const $ = (id: string): HTMLElement => document.getElementById(id)!;
 $('play').addEventListener('click', (e) => {
-  try { requestExpandedMode(e, 'game'); } catch (err) { console.error('could not open the game', err); }
+  try { requestExpandedMode(e, 'game'); } catch { $('about').textContent = 'The board could not open. Tap Play to try again.'; }
 });
 
 /** The day's commander is already picked. Only the pictures someone looks at are downloaded. */
-const day = dayOf(Date.now()), hero = $('hero') as HTMLImageElement, picks = $('picks');
+let day = dayOf(Date.now());
+const hero = $('hero') as HTMLImageElement, picks = $('picks');
 const heroes = [helga, bitty, alice, abby, bratty];
 function show(who: number): void {
   const [you, a, b, c] = lineup(day, who).map((i) => COMMANDERS[i]!);
@@ -30,14 +31,23 @@ COMMANDERS.forEach((name, who) => {
   b.addEventListener('click', () => { savePick(day, who); show(who); });
   picks.append(b);
 });
-const picked = pickOf(day);
-show(picked < 0 ? lineup(day)[0]! : picked);
-
-fetch('/api/state').then((r) => (r.ok ? (r.json() as Promise<State>) : null)).then((s) => {
-  if (!s) return;
-  for (const [i, t] of s.top.slice(0, 3).entries()) {
-    const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('span');
-    a.textContent = `${i + 1}. ${t.name}`; b.textContent = String(t.score);
-    li.append(a, b); $('top').append(li);
-  }
-}).catch(() => { /* the scores are a bonus */ });
+let lastRequest = 0;
+function refresh(): void {
+  const now = Date.now(), today = dayOf(now);
+  if (lastRequest && (document.hidden || (day === today && now - lastRequest < 5000))) return;
+  if (day !== today) $('top').replaceChildren();
+  lastRequest = now; day = today;
+  const picked = pickOf(day);
+  show(picked < 0 ? lineup(day)[0]! : picked);
+  fetch('/api/state').then((r) => (r.ok ? (r.json() as Promise<State>) : null)).then((s) => {
+    if (!s || now !== lastRequest || s.day !== day) return;
+    $('top').replaceChildren(...s.top.slice(0, 3).map((t, i) => {
+      const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('span');
+      a.textContent = `${i + 1}. ${t.name}`; b.textContent = String(t.score);
+      li.append(a, b); return li;
+    }));
+  }).catch(() => { /* Scores are optional. */ });
+}
+refresh();
+addEventListener('focus', refresh);
+document.addEventListener('visibilitychange', refresh);

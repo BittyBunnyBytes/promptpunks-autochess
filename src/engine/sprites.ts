@@ -21,8 +21,12 @@ export class Sprites {
   readonly #f32: Float32Array; readonly #u16: Uint16Array; readonly #u32: Uint32Array;
   #prog!: ReturnType<typeof program>; #vao!: WebGLVertexArrayObject; #buf!: WebGLBuffer; #tex!: WebGLTexture;
 
-  /** `frames` holds left, top, right, bottom in pixels for each atlas picture. */
-  constructor(readonly stage: Stage, readonly atlas: HTMLCanvasElement, readonly frames: Uint16Array, readonly max = 8192) {
+  readonly #uv: Uint16Array;
+
+  /** Convert immutable atlas bounds to normalized texture coordinates once. */
+  constructor(readonly stage: Stage, readonly atlas: HTMLCanvasElement, frames: Uint16Array, readonly max = 8192) {
+    const kx = 65535 / atlas.width, ky = 65535 / atlas.height;
+    this.#uv = frames.map((v, i) => v * (i % 2 ? ky : kx));
     const mem = new ArrayBuffer(max * STRIDE);
     this.#f32 = new Float32Array(mem); this.#u16 = new Uint16Array(mem); this.#u32 = new Uint32Array(mem);
   }
@@ -42,16 +46,17 @@ export class Sprites {
   /** Queues a sprite centred on x, y. A negative width mirrors it. `flash` whitens and `glow` adds light, both 0-1. */
   add(frame: number, x: number, y: number, w: number, h: number, tint = WHITE, rot = 0, flash = 0, glow = 0): void {
     if (this.count >= this.max) return;
-    const i = this.count++ * 9, f = this.#f32, u = this.#u16, at = frame * 4, fr = this.frames;
-    const kx = 65535 / this.atlas.width, ky = 65535 / this.atlas.height;
+    const i = this.count++ * 9, f = this.#f32, u = this.#u16, at = frame * 4, fr = this.#uv;
     f[i] = x; f[i + 1] = y; f[i + 2] = w; f[i + 3] = h; f[i + 4] = rot;
-    u[i * 2 + 10] = fr[at]! * kx; u[i * 2 + 11] = fr[at + 1]! * ky; u[i * 2 + 12] = fr[at + 2]! * kx; u[i * 2 + 13] = fr[at + 3]! * ky;
+    u[i * 2 + 10] = fr[at]!; u[i * 2 + 11] = fr[at + 1]!; u[i * 2 + 12] = fr[at + 2]!; u[i * 2 + 13] = fr[at + 3]!;
     this.#u32[i + 7] = tint;
     this.#u32[i + 8] = ((glow * 255) << 8) | (flash * 255);
   }
 
   /** Draws what is queued and empties the queue. Can be called several times a frame. */
   draw(width: number, height: number): void {
+    // In WebGL2 a zero srcLength means the rest of the buffer, not an empty upload.
+    if (!this.count) return;
     const { gl } = this.stage;
     this.#prog.use();
     gl.uniform2f(this.#prog.u('view'), 2 / width, 2 / height);

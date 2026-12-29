@@ -8,7 +8,8 @@ import {
  * clock and uses only exact arithmetic, so the browser and server always agree.
  */
 export const COLS = 5, ROWS = 8, CELLS = COLS * ROWS, TICKS = 20;
-const LATE = 25 * TICKS, LIMIT = 45 * TICKS, CAP = 12, MANA = 100;
+export const MAX_FIGHTERS = 12;
+const LATE = 25 * TICKS, LIMIT = 45 * TICKS, CAP = MAX_FIGHTERS, MANA = 100;
 
 const inside = (c: number, r: number): boolean => c >= 0 && c < COLS && r >= 0 && r < ROWS;
 /** Six neighbours per cell; entry i + 3 is always the opposite of entry i. */
@@ -37,6 +38,9 @@ export class Battle {
   winner = -1;
   n = 0;
   readonly events: number[] = [];
+  /** Optional presentation data keyed by EV_HIT offset in events. Values
+   * are HP lost and shield absorbed. The replay and scoring path omit it. */
+  impacts?: number[];
   readonly kind = new Uint8Array(CAP); readonly star = new Uint8Array(CAP); readonly side = new Uint8Array(CAP);
   readonly hp = new Float64Array(CAP); readonly maxHp = new Float64Array(CAP); readonly shield = new Float64Array(CAP);
   readonly mana = new Float64Array(CAP); readonly cell = new Int8Array(CAP); readonly from = new Int8Array(CAP);
@@ -98,6 +102,7 @@ export class Battle {
 
   step(): void {
     this.events.length = 0;
+    if (this.impacts) this.impacts.length = 0;
     if (this.winner >= 0) return;
     this.tick++;
     this.#land();
@@ -314,10 +319,15 @@ export class Battle {
     // Long fights heat up so that they always finish.
     const v = Math.round(this.tick > LATE ? raw * (1 + (this.tick - LATE) / 40) : raw);
     const soak = Math.min(this.shield[t]!, v);
+    const healthBefore = this.hp[t]!;
     this.shield[t]! -= soak;
     this.hp[t] = Math.max(0, this.hp[t]! - (v - soak));
     this.#gain(t, (ROLES[this.#role[t]!]!.hurt * v) / this.maxHp[t]!);
     if (this.#role[i] === FIGHTER && this.hp[i]! > 0) this.#heal(i, v * 0.1, false);
+    if (this.impacts) {
+      this.impacts[this.events.length] = healthBefore - this.hp[t]!;
+      this.impacts[this.events.length + 1] = soak;
+    }
     this.#emit(EV_HIT, t, i, v);
     if (this.hp[t]! > 0) return;
     this.#occ[this.cell[t]!] = -1;
