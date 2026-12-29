@@ -18,7 +18,8 @@ export class Loop {
 
   readonly #run = (now: number): void => {
     this.#id = requestAnimationFrame(this.#run);
-    if (this.calm() && (this.#skip = !this.#skip)) return;
+    const calm = this.calm();
+    if (calm && (this.#skip = !this.#skip)) return;
     const gap = this.#last ? now - this.#last : 16;
     this.#last = now;
     const t = performance.now();
@@ -26,7 +27,7 @@ export class Loop {
     this.frame(Math.min(0.1, gap / 1000));
     this.work += (performance.now() - t - this.work) * 0.05;
     if (gap < 250) this.gap += (gap - this.gap) * 0.05;
-    if (this.calm()) return;
+    if (calm) return;
     if (this.#trial && !--this.#trial && this.gap > this.#before * 0.87) {
       // Fewer pixels did not help, as in Low Power Mode, so give the sharpness back.
       this.scale = Math.min(this.#top, this.scale + 0.5); this.#settled = true; this.resized();

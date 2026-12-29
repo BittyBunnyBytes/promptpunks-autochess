@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { existsSync, readFileSync } from 'node:fs';
-import { extname, join, resolve } from 'node:path';
+import { readFileSync, statSync } from 'node:fs';
+import { extname, join, resolve, sep } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { getRequestListener } from '@hono/node-server';
 import { Hono } from 'hono';
@@ -22,19 +22,23 @@ const hono = getRequestListener(app.fetch);
 const http = createServer();
 
 if (process.env.DIST) {
-  const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+  const root = resolve('dist/client');
+  const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp' };
   http.on('request', (req, res) => {
     const path = new URL(req.url ?? '/', 'http://local').pathname;
     if (path === '/' || path.startsWith('/api/')) return void hono(req, res);
-    const file = join(resolve('dist/client'), path);
-    if (!file.startsWith(resolve('dist/client')) || !existsSync(file)) return void res.writeHead(404).end();
+    const file = join(root, path);
+    if (!file.startsWith(root + sep) || !statSync(file, { throwIfNoEntry: false })?.isFile()) return void res.writeHead(404).end();
     res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream', 'content-encoding': 'gzip' }).end(gzipSync(readFileSync(file)));
   });
 } else {
   const vite = await createVite({
     configFile: false, root: resolve('src/client'), cacheDir: resolve('node_modules/.vite-local'), appType: 'mpa',
     resolve: { alias: { '@devvit/web/client': resolve('src/dev/devvit-client.ts') } },
-    server: { middlewareMode: true, hmr: { server: http }, fs: { allow: [resolve('.')] }, allowedHosts: true },
+    // Parallel test servers use ephemeral ports. There are no bare imports after the local alias,
+    // so they can skip dependency discovery and avoid racing to rename the same Vite cache.
+    optimizeDeps: { noDiscovery: PORT === 0 },
+    server: { middlewareMode: true, hmr: { server: http }, fs: { allow: [resolve('src')] }, allowedHosts: [HOST] },
   });
   http.on('request', (req, res) => {
     if (req.url === '/' || req.url?.startsWith('/api/')) void hono(req, res);

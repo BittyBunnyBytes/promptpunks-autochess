@@ -10,12 +10,13 @@
   </head>
   <body>
     <header>
-      <button id="round" type="button" aria-label="Round 1. Show performance figures">Round 1</button>
+      <span id="round">Round 1</span>
       <ul id="lives" aria-label="Hearts left"></ul>
+      <button id="options" type="button" aria-label="Motion and controls" aria-haspopup="dialog"></button>
       <button id="mute" type="button" aria-pressed="false"></button>
     </header>
     <div id="stage">
-      <canvas id="board" aria-label="Battle board. Drag fighters to arrange them."></canvas>
+      <canvas id="board" tabindex="0" aria-label="Battle board. Tap a fighter and a tile, drag, or use the arrow keys and Enter."></canvas>
       <div id="hud">
         <h1><span>PromptPunks</span><small>Autochess</small></h1>
         <div id="traits"></div>
@@ -25,11 +26,11 @@
         <div id="who"><b id="whoname"></b></div>
         <div id="hpbar" aria-label="Your hearts"><b id="hp"></b></div>
       </div>
+      <div id="marker" hidden></div>
       <div id="banner" role="status"></div>
-      <pre id="perf" hidden></pre>
     </div>
     <footer>
-      <div id="info"></div>
+      <div id="line"><div id="info" role="status"></div><button type="button" id="review" hidden>Last fight</button></div>
       <div id="shop"></div>
       <div id="bar">
         <span id="credits"></span>
@@ -39,6 +40,17 @@
       <div id="sell">Drop here to sell</div>
     </footer>
     <dialog id="end"></dialog>
+    <dialog id="report" aria-label="Last fight"></dialog>
+    <dialog id="settings" aria-label="Motion and controls">
+      <h2>Play settings</h2>
+      <label>Motion<select id="motion">
+        <option value="auto">Follow device</option><option value="reduce">Reduced</option><option value="full">Full</option>
+      </select></label>
+      <label id="touch" hidden>Vibrate on merge<input type="checkbox" id="haptic"></label>
+      <p>Tap a fighter and a tile to move or swap. You can also drag. To sell, drop a fighter onto the cards.</p>
+      <p>With the board in focus, use the arrow keys and Enter. Escape cancels a move.</p>
+      <button type="button" id="done">Done</button>
+    </dialog>
     <script type="module" src="./game.ts"></script>
   </body>
 </html>

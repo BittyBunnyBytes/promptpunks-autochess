@@ -48,7 +48,9 @@ export function texture(gl: GL, image: TexImageSource | readonly [number, number
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
   if ('length' in image) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, image[0], image[1], 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
   else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
-  gl.generateMipmap(gl.TEXTURE_2D);
+  // Blank sheets get their mipmaps after the first actual upload.
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, lod);
+  if (!('length' in image)) gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   // Pictures in an atlas are only a few pixels apart, so the smallest sizes would mix them.
   gl.texParameterf(gl.TEXTURE_2D, gl.TEXTURE_MAX_LOD, lod);

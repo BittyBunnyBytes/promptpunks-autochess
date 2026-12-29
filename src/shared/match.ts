@@ -27,6 +27,20 @@ export const boardCount = (p: Player): number => {
 };
 export const sellValue = (v: number): number => Math.max(1, (UNITS[kindOf(v)]!.cost - 1) * (1 << (starOf(v) - 1)));
 
+/** Preview and purchase follow the same chain. Only a real buy needs all spent positions. */
+export function placement(p: Player, round: number, kind: number, path?: Uint8Array) {
+  let slot = -1, star = 1;
+  while (star < MAX_STAR) {
+    const twin = p.slots.indexOf(pack(kind, star));
+    if (twin < 0) break;
+    if (path) path[star - 1] = twin;
+    slot = twin;
+    star++;
+  }
+  if (slot < 0) slot = boardCount(p) < teamCap(round) ? spotFor(p.slots, kind) : p.slots.indexOf(0, BENCH);
+  return { slot, star };
+}
+
 export class Match {
   round = 1;
   over = false;
@@ -38,6 +52,7 @@ export class Match {
   rival = 1;
   /** Merges caused by the latest action, for drawing. */
   merges: Merge[] = [];
+  readonly #path = new Uint8Array(MAX_STAR - 1);
 
   constructor(readonly seed: number) {
     this.players = [0, 1, 2, 3].map((i) => ({
@@ -91,35 +106,17 @@ export class Match {
   #buy(p: Player, i: number): boolean {
     const kind = p.shop[i]!;
     if (!this.#canBuy(p, kind)) return false;
-    p.credits -= UNITS[kind]!.cost;
-    this.#gain(p, pack(kind, 1));
+    const { slot, star } = placement(p, this.round, kind, this.#path);
+    for (let i = 0; i < star - 1; i++) {
+      const spent = this.#path[i]!;
+      p.slots[spent] = 0;
+      if (p === this.me) this.merges.push({ slot: spent, value: pack(kind, i + 2) });
+    }
+    p.credits += star - 1 - UNITS[kind]!.cost;
+    p.slots[slot] = pack(kind, star);
     this.#deal(p);
     return true;
   }
-
-  /** Adds a unit, merging pairs for as long as there are any. */
-  #gain(p: Player, value: number): void {
-    let v = value;
-    for (;;) {
-      const twin = starOf(v) < MAX_STAR ? p.slots.indexOf(v) : -1;
-      if (twin < 0) break;
-      p.slots[twin] = 0;
-      v++;
-      p.credits++;
-      // The merged unit stays where its twin stood, unless a further twin takes it on.
-      if (starOf(v) === MAX_STAR || p.slots.indexOf(v) < 0) {
-        p.slots[twin] = v;
-        this.#note(p, twin, v);
-        return;
-      }
-      this.#note(p, twin, v);
-    }
-    const slot = this.#room(p) ? this.#spot(p, kindOf(v)) : p.slots.indexOf(0, BENCH);
-    p.slots[slot] = v;
-  }
-  #note(p: Player, slot: number, value: number): void { if (p === this.me) this.merges.push({ slot, value }); }
-
-  #spot(p: Player, kind: number): number { return spotFor(p.slots, kind); }
 
   #reroll(p: Player): boolean {
     if (p.credits < REROLL_COST) return false;
@@ -136,10 +133,16 @@ export class Match {
     return true;
   }
 
+  canMove(from: number, to: number): boolean {
+    return !this.over && this.log.length < MAX_ACTIONS && this.#legal(this.me, from, to);
+  }
+  #legal(p: Player, from: number, to: number): boolean {
+    return Number.isInteger(from) && from >= 0 && from < SLOTS && Number.isInteger(to) && to >= 0 && to < SLOTS && !!p.slots[from] && from !== to &&
+      (from < BENCH || to >= BENCH || !!p.slots[to] || this.#room(p));
+  }
   #move(p: Player, from: number, to: number): boolean {
-    const a = p.slots[from], b = p.slots[to]!;
-    if (!a || from === to) return false;
-    if (from >= BENCH && to < BENCH && !b && !this.#room(p)) return false;
+    if (!this.#legal(p, from, to)) return false;
+    const a = p.slots[from]!, b = p.slots[to]!;
     p.slots[to] = a; p.slots[from] = b;
     return true;
   }
@@ -152,7 +155,7 @@ export class Match {
       if (best < 0) return;
       const v = p.slots[best]!;
       p.slots[best] = 0;
-      p.slots[this.#spot(p, kindOf(v))] = v;
+      p.slots[spotFor(p.slots, kindOf(v))] = v;
     }
   }
 
@@ -195,13 +198,22 @@ export class Match {
     this.#fill(p);
     const team = [...p.slots.slice(0, BENCH)].filter(Boolean).sort((a, b) => b - a);
     p.slots.fill(0, 0, BENCH);
-    for (const v of team) p.slots[this.#spot(p, kindOf(v))] = v;
+    for (const v of team) p.slots[spotFor(p.slots, kindOf(v))] = v;
+  }
+
+  get battleSeed(): number { return (this.seed ^ Math.imul(this.round, 0x85ebca6b)) | 0; }
+
+  /** Read-only peek for the local Focus comparison. Fill a copy of the player's board. */
+  opening(): Battle {
+    const p = { ...this.me, slots: this.me.slots.slice() };
+    this.#fill(p);
+    return new Battle(p.slots, this.players[this.rival]!.slots, this.battleSeed);
   }
 
   #fight(): Fight {
     const me = this.me, round = this.round, foe = this.players[this.rival]!;
     this.#fill(me);
-    const seed = (this.seed ^ Math.imul(round, 0x85ebca6b)) | 0;
+    const seed = this.battleSeed;
     const fight = { a: me.slots.slice(0, BENCH), b: foe.slots.slice(0, BENCH), seed, rival: this.rival, round };
     const r = this.#resolve(me, foe, seed, true);
     // The other rivals fight each other. An odd one out meets a copy of the player's rival.

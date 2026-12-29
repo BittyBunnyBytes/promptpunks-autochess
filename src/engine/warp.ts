@@ -67,6 +67,7 @@ export class WarpSprites {
   count = 0;
   readonly #data: Float32Array;
   readonly #parts: [TexImageSource, number, number][] = [];
+  #dirty = false;
   #prog!: ReturnType<typeof program>; #vao!: WebGLVertexArrayObject; #buf!: WebGLBuffer; #tex: WebGLTexture | null = null;
 
   /** `poses` has eight numbers each: atlas x, y, width, height, then left, top, right, bottom in body space. */
@@ -78,7 +79,8 @@ export class WarpSprites {
   #fill(gl: GL, image: TexImageSource, left: number, top: number): void {
     this.#tex ??= texture(gl, this.sheet, 2);
     gl.bindTexture(gl.TEXTURE_2D, this.#tex); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, left, top, gl.RGBA, gl.UNSIGNED_BYTE, image); gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, left, top, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    this.#dirty = true;
   }
 
   setup(gl: GL): void {
@@ -125,7 +127,9 @@ export class WarpSprites {
     gl.uniform2f(this.#prog.u('view'), 2 / width, 2 / height); gl.uniform1f(this.#prog.u('time'), time);
     gl.bindVertexArray(this.#vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.#buf); gl.bindTexture(gl.TEXTURE_2D, this.#tex);
     gl.bufferData(gl.ARRAY_BUFFER, this.#data, gl.STREAM_DRAW, 0, n * SIZE);
-    for (const shadow of [1, 0]) {
+    // Several sheets can arrive between frames. Context recovery reuploads all of them.
+    if (this.#dirty) { gl.generateMipmap(gl.TEXTURE_2D); this.#dirty = false; }
+    for (let shadow = 1; shadow >= 0; shadow--) {
       gl.uniform1i(this.#prog.u('shadow'), shadow);
       gl.drawElementsInstanced(gl.TRIANGLES, COLS * ROWS * 6, gl.UNSIGNED_SHORT, 0, n);
     }
